@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import "leaflet/dist/leaflet.css";
+@import "react-day-picker/style.css";
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    color: #222222;
+    background-color: #ffffff;
+  }
+
+  html.dark {
+    color: #f3f4f6;
+    background-color: #111111;
+  }
+
+  body {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Hide scrollbars cleanly for horizontal category strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom Airbnb DayPicker styling */
+.airbnb-calendar .rdp-root {
+  --rdp-accent-color: #222222;
+  --rdp-accent-background-color: #f7f7f7;
+  --rdp-range_middle-background-color: #f7f7f7;
+  --rdp-range_middle-color: #222222;
+  --rdp-day-height: 42px;
+  --rdp-day-width: 42px;
+  --rdp-day_button-height: 40px;
+  --rdp-day_button-width: 40px;
+  font-family: inherit;
+}
+
+.dark .airbnb-calendar .rdp-root {
+  --rdp-accent-color: #ffffff;
+  --rdp-accent-background-color: #2a2a2a;
+  --rdp-range_middle-background-color: #2a2a2a;
+  --rdp-range_middle-color: #ffffff;
+}
+
+.airbnb-calendar .rdp-disabled .rdp-day_button {
+  text-decoration: line-through;
+  opacity: 0.35;
+}
+
+/* Custom Airbnb Price Pin on Leaflet Map */
+.airbnb-price-pin {
+  background: transparent;
+  border: none;
+}
+
+.airbnb-price-bubble {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  color: #222222;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  white-space: nowrap;
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.airbnb-price-bubble:hover,
+.airbnb-price-bubble.active {
+  background-color: #222222;
+  color: #ffffff;
+  transform: scale(1.08);
+  z-index: 1000;
+}
