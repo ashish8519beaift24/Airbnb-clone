@@ -317,8 +317,8 @@ def seed_database(reset: bool = False) -> None:
 
         # 3. Listings + Images + Amenities
         listings: List[Listing] = []
-        # Only ~30% of listings should be Superhost for realistic distribution
-        superhost_indices = {0, 1, 3, 6, 9, 13, 16, 18, 21, 24, 25, 30, 33, 36, 42}
+        # ~15% of listings are Superhost (7 of 48 = 14.6%)
+        superhost_indices = {1, 7, 13, 21, 28, 35, 43}
         for idx, row in enumerate(LISTINGS_DATA):
             (
                 title,
@@ -459,45 +459,49 @@ def seed_database(reset: bool = False) -> None:
             bookings_created.append(bk)
         db.flush()
 
-        # 5. Reviews (varied counts 3-11 and realistic average ratings from 3.90 to 5.00)
-        rating_profiles: List[List[int]] = [
-            [5, 5, 5, 5, 5, 5, 5],              # 5.00 (Guest fav)
-            [5, 5, 5, 5, 5, 5, 4, 5],           # 4.88 (Guest fav)
-            [5, 5, 4, 5, 5, 4, 5],              # 4.71
-            [5, 5, 5, 5, 5, 5],                 # 5.00 (Guest fav)
-            [5, 4, 5, 4, 4, 5],                 # 4.50
-            [4, 4, 5, 4, 3, 4],                 # 4.00
-            [5, 5, 5, 4, 5, 5, 5, 5],           # 4.88 (Guest fav)
-            [4, 5, 4, 4, 4, 3, 5, 4],           # 4.13
-            [5, 4, 4, 5, 4, 4],                 # 4.33
-            [5, 5, 5, 5, 4, 5, 5, 5, 5],        # 4.89 (Guest fav)
-            [4, 4, 3, 4, 5, 4, 4, 4, 4, 3, 4],  # 3.91
-            [5, 4, 5, 5, 4, 5, 4, 5],           # 4.63
-            [5, 5, 5, 5, 5],                    # 5.00 (Guest fav)
-            [4, 5, 4, 4, 5, 4, 4],              # 4.29
-            [5, 4, 4, 4, 5, 4, 5, 4],           # 4.38
-            [4, 4, 4, 5, 3, 4, 4],              # 4.00
-            [5, 5, 5, 5, 5, 4, 5, 5, 5, 5],     # 4.90 (Guest fav)
-            [4, 5, 4, 4, 3, 4, 4, 4, 5],        # 4.11
-            [5, 5, 5, 5, 5, 5, 5, 4, 5],        # 4.89 (Guest fav)
-            [4, 5, 4, 5, 4, 4, 5],              # 4.43
-            [5, 4, 4, 4, 3, 4, 4, 4],           # 4.00
-            [5, 5, 5, 5, 4, 5, 5],              # 4.86 (Guest fav)
-            [5, 4, 5, 4, 5, 4],                 # 4.50
-            [4, 4, 5, 3, 4, 4, 4, 4, 4, 4],     # 4.00
+        # 5. Reviews: realistic counts (4-26) and real averages (3.80-5.00).
+        # Exactly 8 listings (~16.7%) get >= 20 reviews and avg >= 4.90 -> "Guest favourite".
+        guest_favorite_indices = {0, 3, 9, 16, 22, 27, 34, 41}
+        non_gf_profiles: List[List[int]] = [
+            [4, 4, 4, 4, 3, 4, 4, 4, 4, 3, 4, 4],           # 3.83 (12)
+            [5, 4, 4, 3, 4, 4, 4, 4, 3, 4, 4],              # 3.91 (11)
+            [5, 4, 4, 4, 3, 4, 4, 5, 4, 4],                 # 4.10 (10)
+            [5, 4, 4, 4, 5, 4, 3, 5, 4],                    # 4.22 (9)
+            [5, 4, 5, 4, 4, 4, 5, 4],                       # 4.38 (8)
+            [5, 5, 4, 4, 5, 4, 4, 5, 4, 5],                 # 4.50 (10)
+            [5, 4, 5, 5, 4, 5, 4, 5, 4, 5, 5],              # 4.64 (11)
+            [5, 5, 4, 5, 5, 4, 5, 5, 4, 5, 5],              # 4.73 (11)
+            [5, 5, 5, 4, 5, 5, 4, 5, 5, 5, 5, 4, 5],        # 4.85 (13) - under 20 reviews
+            [4, 5, 4, 4, 5, 4, 4, 3, 5, 4, 4],              # 4.18 (11)
+            [5, 5, 4, 5, 4, 5, 4],                          # 4.57 (7)
+            [4, 4, 5, 3, 4, 4, 4, 5, 4, 4, 4, 4],           # 4.08 (12)
+            [5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 5, 4, 5],     # 4.79 (14)
+            [4, 4, 3, 4, 5, 4, 3, 4, 4, 5],                 # 4.00 (10)
+            [5, 4, 5, 5, 4, 5, 5, 4, 5, 5, 5, 4, 5],        # 4.69 (13)
+            [5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5],  # 4.87 (15)
+        ]
+        gf_profiles: List[List[int]] = [
+            [5] * 21 + [4],                                 # 4.95 (22)
+            [5] * 20 + [4, 4],                              # 4.91 (22)
+            [5] * 24,                                       # 5.00 (24)
+            [5] * 22 + [4],                                 # 4.96 (23)
+            [5] * 19 + [4, 4],                              # 4.90 (21)
+            [5] * 23 + [4],                                 # 4.96 (24)
+            [5] * 20 + [4],                                 # 4.95 (21)
+            [5] * 24 + [4, 4],                              # 4.92 (26)
         ]
         total_reviews = 0
+        gf_counter = 0
         for l_idx, lst in enumerate(listings):
-            # Pick a deterministic profile; rotate slightly on the second half for diversity
-            base_profile = list(rating_profiles[l_idx % len(rating_profiles)])
-            if l_idx >= len(rating_profiles) and len(base_profile) > 4:
-                # Slightly adjust a few ratings so second-half listings span 3.90-4.95 naturally
-                if l_idx % 5 == 0:
-                    base_profile = [5, 5, 5, 4, 5, 5, 5, 5]  # 4.88
-                elif l_idx % 7 == 0:
-                    base_profile = [4, 4, 4, 3, 4, 4, 4, 5, 4, 3]  # 3.90
+            if l_idx in guest_favorite_indices:
+                ratings = list(gf_profiles[gf_counter % len(gf_profiles)])
+                gf_counter += 1
+            else:
+                ratings = list(non_gf_profiles[l_idx % len(non_gf_profiles)])
+                # Vary length slightly so review counts aren't uniform
+                if l_idx % 3 == 0 and len(ratings) > 6:
+                    ratings = ratings[:-1]
 
-            ratings: List[int] = base_profile
             for r_idx, rating in enumerate(ratings):
                 reviewer = guests[(l_idx + r_idx + 1) % len(guests)]
                 sub_base = float(rating)
@@ -513,7 +517,7 @@ def seed_database(reset: bool = False) -> None:
                     location=min(5.0, sub_base + (0.0 if rating == 5 else 0.4)),
                     value=sub_base,
                     comment=REVIEW_COMMENTS[(l_idx + r_idx) % len(REVIEW_COMMENTS)],
-                    created_at=datetime.now(timezone.utc) - timedelta(days=10 + r_idx * 14 + l_idx),
+                    created_at=datetime.now(timezone.utc) - timedelta(days=5 + r_idx * 9 + l_idx),
                 )
                 db.add(rev)
                 total_reviews += 1

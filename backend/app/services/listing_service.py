@@ -31,7 +31,7 @@ def _wishlisted_ids_for_user(db: Session, user_id: Optional[int]) -> Set[int]:
 
 
 def serialize_listing_card(listing: Listing, wishlisted_ids: Set[int]) -> ListingCardOut:
-    is_guest_favorite = listing.rating_avg >= 4.85 and listing.review_count >= 5
+    is_guest_favorite = listing.rating_avg >= 4.9 and listing.review_count >= 20
     return ListingCardOut(
         id=listing.id,
         host_id=listing.host_id,
@@ -209,7 +209,7 @@ def search_listings(
     elif sort == "newest":
         stmt = stmt.order_by(Listing.created_at.desc(), Listing.id.desc())
     else:
-        stmt = stmt.order_by(Listing.is_superhost.desc(), Listing.rating_avg.desc(), Listing.id.asc())
+        stmt = stmt.order_by(((Listing.id * 37 + 11) % 97).asc(), Listing.id.asc())
 
     offset = (page - 1) * page_size
     listings = list(db.scalars(stmt.offset(offset).limit(page_size)).all())
@@ -261,7 +261,7 @@ def get_listing_detail(
         )
 
     wishlisted_ids = _wishlisted_ids_for_user(db, current_user_id)
-    is_guest_favorite = listing.rating_avg >= 4.85 and listing.review_count >= 5
+    is_guest_favorite = listing.rating_avg >= 4.9 and listing.review_count >= 20
 
     return ListingDetailOut(
         id=listing.id,
