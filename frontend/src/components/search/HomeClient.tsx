@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { List, Map as MapIcon, SearchX } from "lucide-react";
+import { List, Loader2, Map as MapIcon, RefreshCw, SearchX, WifiOff } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
@@ -12,7 +12,7 @@ import { FiltersModal } from "@/components/search/FiltersModal";
 import { ListingCard } from "@/components/listing/ListingCard";
 import { ListingCardSkeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
-import { api } from "@/lib/api";
+import { api, subscribeWakeState } from "@/lib/api";
 import type { Amenity, ListingCard as ListingCardType, SearchFilters } from "@/lib/types";
 import { cn, formatDateRange } from "@/lib/utils";
 
@@ -85,12 +85,15 @@ export function HomeClient() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [wakingServer, setWakingServer] = useState(false);
 
   const [amenities, setAmenities] = useState<Amenity[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showMap, setShowMap] = useState(false);
 
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => subscribeWakeState(setWakingServer), []);
 
   useEffect(() => {
     api
@@ -243,9 +246,10 @@ export function HomeClient() {
           </div>
         )}
 
-        {error && (
-          <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">
-            {error}
+        {wakingServer && loading && (
+          <div className="mb-6 flex items-center gap-3 rounded-2xl border border-[#EBEBEB] bg-[#F7F7F7] px-5 py-3.5 text-sm font-medium text-[#222222] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#FF385C]" />
+            <span>Waking up the server, this can take up to a minute…</span>
           </div>
         )}
 
@@ -264,6 +268,22 @@ export function HomeClient() {
                 {Array.from({ length: 12 }).map((_, idx) => (
                   <ListingCardSkeleton key={idx} />
                 ))}
+              </div>
+            ) : error ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-[#EBEBEB] bg-[#F7F7F7]/60 px-6 py-20 text-center dark:border-neutral-800 dark:bg-neutral-900/40">
+                <WifiOff className="h-12 w-12 text-[#717171]" />
+                <h2 className="mt-4 text-xl font-bold text-[#222222] dark:text-white">
+                  Could not connect to the server
+                </h2>
+                <p className="mt-2 max-w-md text-sm text-[#717171] dark:text-neutral-400">
+                  {error}. Please check your connection or retry in a moment.
+                </p>
+                <div className="mt-6">
+                  <Button variant="dark" onClick={() => fetchListings(1, false)}>
+                    <RefreshCw className="h-4 w-4" />
+                    Retry
+                  </Button>
+                </div>
               </div>
             ) : items.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-[#EBEBEB] bg-[#F7F7F7]/50 px-6 py-20 text-center dark:border-neutral-800 dark:bg-neutral-900/40">

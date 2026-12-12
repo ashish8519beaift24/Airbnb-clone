@@ -12,6 +12,8 @@ import {
   DoorOpen,
   Grid3X3,
   Heart,
+  Loader2,
+  RefreshCw,
   Share,
   ShieldCheck,
   Sparkles,
@@ -30,7 +32,7 @@ import { AmenityIcon } from "@/components/ui/CategoryIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, subscribeWakeState } from "@/lib/api";
 import type {
   BookedRange,
   ListingDetail,
@@ -61,6 +63,8 @@ export function ListingDetailClient({ listingId }: { listingId: number }) {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [wakingServer, setWakingServer] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   const [checkIn, setCheckIn] = useState<string | undefined>(
     searchParams.get("check_in") || undefined
@@ -91,6 +95,8 @@ export function ListingDetailClient({ listingId }: { listingId: number }) {
 
   const calendarSectionRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => subscribeWakeState(setWakingServer), []);
+
   useEffect(() => {
     let active = true;
     async function load() {
@@ -117,7 +123,7 @@ export function ListingDetailClient({ listingId }: { listingId: number }) {
     return () => {
       active = false;
     };
-  }, [listingId]);
+  }, [listingId, retryTick]);
 
   const totalGuests = adults + childrenCount;
 
@@ -219,6 +225,12 @@ export function ListingDetailClient({ listingId }: { listingId: number }) {
       <div className="min-h-screen">
         <Header />
         <div className="mx-auto max-w-6xl px-6 py-8">
+          {wakingServer && (
+            <div className="mb-6 flex items-center gap-3 rounded-2xl border border-[#EBEBEB] bg-[#F7F7F7] px-5 py-3.5 text-sm font-medium text-[#222222] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#FF385C]" />
+              <span>Waking up the server, this can take up to a minute…</span>
+            </div>
+          )}
           <Skeleton className="h-8 w-1/2" />
           <Skeleton className="mt-4 h-[420px] w-full rounded-2xl" />
           <div className="mt-8 grid gap-10 lg:grid-cols-12">
@@ -246,9 +258,15 @@ export function ListingDetailClient({ listingId }: { listingId: number }) {
           <p className="mt-2 text-sm text-[#717171]">
             {error || "We could not find this listing."}
           </p>
-          <Button className="mt-6" onClick={() => router.push("/")}>
-            Back to Explore
-          </Button>
+          <div className="mt-6 flex items-center gap-3">
+            <Button variant="dark" onClick={() => setRetryTick((t) => t + 1)}>
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </Button>
+            <Button variant="outline" onClick={() => router.push("/")}>
+              Back to Explore
+            </Button>
+          </div>
         </main>
         <Footer />
       </div>

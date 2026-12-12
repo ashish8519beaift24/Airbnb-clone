@@ -18,6 +18,27 @@ import type {
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000/api/v1";
 
+const RETRYABLE_STATUSES = new Set([404, 502, 503, 504]);
+const MAX_COLD_START_RETRIES = 8;
+const RETRY_DELAY_MS = 5000;
+
+type WakeListener = (waking: boolean) => void;
+const wakeListeners = new Set<WakeListener>();
+let activeWakeCount = 0;
+
+function notifyWakeListeners() {
+  const waking = activeWakeCount > 0;
+  wakeListeners.forEach((cb) => cb(waking));
+}
+
+export function subscribeWakeState(listener: WakeListener): () => void {
+  wakeListeners.add(listener);
+  listener(activeWakeCount > 0);
+  return () => {
+    wakeListeners.delete(listener);
+  };
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -31,7 +52,15 @@ function getStoredUserId(): string | null {
   return window.localStorage.getItem("airbnb_user_id");
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  retryColdStart = false
+): Promise<T> {
   const headers = new Headers(options.headers);
   if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
@@ -41,42 +70,96 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set("X-User-Id", userId);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-    cache: "no-store",
-  });
+  const maxAttempts = retryColdStart ? MAX_COLD_START_RETRIES + 1 : 1;
+  let enteredWake = false;
 
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      const errBody = await res.json();
-      if (typeof errBody?.detail === "string") {
-        message = errBody.detail;
-      } else if (typeof errBody?.error?.message === "string") {
-        message = errBody.error.message;
+  try {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetch(`${API_BASE}${path}`, {
+          ...options,
+          headers,
+          cache: "no-store",
+        });
+
+        if (res.ok) {
+          if (res.status === 204) {
+            return undefined as T;
+          }
+          return (await res.json()) as T;
+        }
+
+        let message = `Request failed (${res.status})`;
+        try {
+          const errBody = await res.json();
+          if (typeof errBody?.detail === "string") {
+            message = errBody.detail;
+          } else if (typeof errBody?.error?.message === "string") {
+            message = errBody.error.message;
+          }
+        } catch {
+          // ignore json parse errors
+        }
+
+        if (
+          retryColdStart &&
+          RETRYABLE_STATUSES.has(res.status) &&
+          attempt < maxAttempts
+        ) {
+          if (!enteredWake) {
+            enteredWake = true;
+            activeWakeCount += 1;
+            notifyWakeListeners();
+          }
+          await sleep(RETRY_DELAY_MS);
+          continue;
+        }
+
+        throw new ApiError(message, res.status);
+      } catch (err) {
+        if (err instanceof ApiError) {
+          throw err;
+        }
+        // Network failure (e.g. TypeError: Failed to fetch while backend wakes up)
+        if (retryColdStart && attempt < maxAttempts) {
+          if (!enteredWake) {
+            enteredWake = true;
+            activeWakeCount += 1;
+            notifyWakeListeners();
+          }
+          await sleep(RETRY_DELAY_MS);
+          continue;
+        }
+        throw new ApiError(
+          err instanceof Error
+            ? err.message
+            : "Unable to reach the server. Please try again.",
+          0
+        );
       }
-    } catch {
-      // ignore json parse errors
     }
-    throw new ApiError(message, res.status);
+    throw new ApiError("Unable to reach the server. Please try again.", 0);
+  } finally {
+    if (enteredWake) {
+      activeWakeCount = Math.max(0, activeWakeCount - 1);
+      notifyWakeListeners();
+    }
   }
-
-  if (res.status === 204) {
-    return undefined as T;
-  }
-  return (await res.json()) as T;
 }
 
 export const api = {
   // Auth & Users
-  getUsers: () => request<User[]>("/users"),
+  getUsers: () => request<User[]>("/users", {}, true),
   login: (payload: { user_id?: number; email?: string }) =>
-    request<LoginResponse>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  getMe: () => request<User>("/me"),
+    request<LoginResponse>(
+      "/auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      true
+    ),
+  getMe: () => request<User>("/me", {}, true),
   switchRole: (is_host: boolean) =>
     request<User>("/me/role", {
       method: "PATCH",
@@ -84,7 +167,7 @@ export const api = {
     }),
 
   // Amenities
-  getAmenities: () => request<Amenity[]>("/amenities"),
+  getAmenities: () => request<Amenity[]>("/amenities", {}, true),
 
   // Listings
   getListings: (filters: SearchFilters & { page?: number; page_size?: number } = {}) => {
@@ -114,11 +197,12 @@ export const api = {
     if (filters.page_size) params.set("page_size", String(filters.page_size));
 
     const qs = params.toString();
-    return request<ListingListResponse>(`/listings${qs ? `?${qs}` : ""}`);
+    return request<ListingListResponse>(`/listings${qs ? `?${qs}` : ""}`, {}, true);
   },
-  getListing: (id: number) => request<ListingDetail>(`/listings/${id}`),
-  getAvailability: (id: number) => request<AvailabilityResponse>(`/listings/${id}/availability`),
-  getReviews: (id: number) => request<Review[]>(`/listings/${id}/reviews`),
+  getListing: (id: number) => request<ListingDetail>(`/listings/${id}`, {}, true),
+  getAvailability: (id: number) =>
+    request<AvailabilityResponse>(`/listings/${id}/availability`, {}, true),
+  getReviews: (id: number) => request<Review[]>(`/listings/${id}/reviews`, {}, true),
   createReview: (
     id: number,
     payload: { rating: number; comment: string; booking_id?: number }
@@ -150,12 +234,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  getMyTrips: () => request<MyTripsResponse>("/bookings/me"),
+  getMyTrips: () => request<MyTripsResponse>("/bookings/me", {}, true),
   cancelBooking: (id: number) =>
     request<Booking>(`/bookings/${id}/cancel`, { method: "POST" }),
 
   // Wishlist
-  getWishlist: () => request<ListingCard[]>("/wishlist"),
+  getWishlist: () => request<ListingCard[]>("/wishlist", {}, true),
   addWishlist: (listingId: number) =>
     request<{ listing_id: number; wishlisted: boolean }>(`/wishlist/${listingId}`, {
       method: "POST",
@@ -166,8 +250,8 @@ export const api = {
     }),
 
   // Host CRUD
-  getHostListings: () => request<ListingCard[]>("/host/listings"),
-  getHostBookings: () => request<HostBooking[]>("/host/bookings"),
+  getHostListings: () => request<ListingCard[]>("/host/listings", {}, true),
+  getHostBookings: () => request<HostBooking[]>("/host/bookings", {}, true),
   createListing: (payload: ListingPayload) =>
     request<ListingDetail>("/listings", {
       method: "POST",
