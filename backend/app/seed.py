@@ -282,9 +282,9 @@ def seed_database(reset: bool = False) -> None:
     Base.metadata.create_all(bind=engine)
     db: Session = SessionLocal()
     try:
-        existing_users = db.scalar(select(User.id).limit(1))
-        if existing_users and not reset:
-            print("Database already seeded. Use --reset to recreate seed data.")
+        existing_listing = db.scalar(select(Listing.id).limit(1))
+        if existing_listing and not reset:
+            print("Database already seeded")
             return
 
         if reset:

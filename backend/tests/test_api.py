@@ -478,6 +478,12 @@ def test_review_only_after_completed_stay(client: TestClient) -> None:
     assert detail["rating_avg"] == 4.0
 
 
+def test_health_endpoint(client: TestClient) -> None:
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
 def test_cors_vercel_regex_allows_preview_origin(client: TestClient) -> None:
     res = client.options(
         "/api/v1/listings",
